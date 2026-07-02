@@ -1,0 +1,56 @@
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Fetch Moonshine model into assets
+        run: scripts/fetch-models.sh
+
+      - name: Decode signing keystore
+        if: ${{ secrets.EARSHINE_KEYSTORE_B64 != '' }}
+        run: echo "${{ secrets.EARSHINE_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build release APK
+        env:
+          EARSHINE_KEYSTORE_PASSWORD: ${{ secrets.EARSHINE_KEYSTORE_PASSWORD }}
+          EARSHINE_KEY_ALIAS: ${{ secrets.EARSHINE_KEY_ALIAS }}
+          EARSHINE_KEY_PASSWORD: ${{ secrets.EARSHINE_KEY_PASSWORD }}
+        run: |
+          if [ -f "$RUNNER_TEMP/release.jks" ]; then
+            export EARSHINE_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew :app:assembleRelease
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk "earshine-${GITHUB_REF_NAME}.apk"
+
+      - name: Attach APK to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: earshine-*.apk
+          generate_release_notes: true
+
+      - name: Upload APK artifact (non-tag runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: earshine-apk
+          path: earshine-*.apk

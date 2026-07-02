@@ -22,6 +22,19 @@ android {
         }
     }
 
+    // Release signing comes from the environment (set locally or by CI from
+    // repo secrets); without it, release builds fall back to the debug key so
+    // local `adb install` keeps working.
+    val releaseKeystore = System.getenv("EARSHINE_KEYSTORE_FILE")
+    if (releaseKeystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("EARSHINE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("EARSHINE_KEY_ALIAS") ?: "earshine"
+            keyPassword = System.getenv("EARSHINE_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -29,9 +42,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Debug-signed so `adb install` works without a keystore; replace
-            // with a real signing config before distributing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
