@@ -24,8 +24,12 @@ jobs:
         run: scripts/fetch-models.sh
 
       - name: Decode signing keystore
-        if: ${{ secrets.EARSHINE_KEYSTORE_B64 != '' }}
-        run: echo "${{ secrets.EARSHINE_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env:
+          KEYSTORE_B64: ${{ secrets.EARSHINE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          fi
 
       - name: Build release APK
         env:
