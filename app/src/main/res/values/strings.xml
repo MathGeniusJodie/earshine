@@ -13,4 +13,7 @@
     <string name="status_load_failed">Model load failed: %1$s</string>
     <string name="status_error">Recognition error %1$d</string>
     <string name="metric_format">engine load %1$d%% · peak %2$d%% · %3$.1f× realtime headroom</string>
+    <string name="ime_label">Earshine voice input</string>
+    <string name="ime_back_to_keyboard">Back to keyboard</string>
+    <string name="ime_needs_mic">Open the Earshine app once to grant microphone access.</string>
 </resources>
