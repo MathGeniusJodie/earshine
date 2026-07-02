@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# Large model files fetched by scripts/fetch-models.sh
+app/src/main/assets/models/

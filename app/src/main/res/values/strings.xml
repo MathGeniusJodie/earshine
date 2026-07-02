@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Moondroid</string>
+    <string name="service_label">Moondroid (Moonshine on-device)</string>
+    <string name="button_listen">Listen</string>
+    <string name="button_stop">Stop</string>
+    <string name="status_preparing">Preparing model…</string>
+    <string name="status_ready">Ready — on-device Moonshine tiny-streaming-en.</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_hearing_speech">Hearing speech…</string>
+    <string name="status_finishing">Finishing…</string>
+    <string name="status_needs_mic">Microphone permission is required.</string>
+    <string name="status_load_failed">Model load failed: %1$s</string>
+    <string name="status_error">Recognition error %1$d</string>
+    <string name="metric_format">engine load %1$d%% · peak %2$d%% · %3$.1f× realtime headroom</string>
+</resources>
