@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Moondroid</string>
-    <string name="service_label">Moondroid (Moonshine on-device)</string>
+    <string name="app_name">Earshine</string>
+    <string name="service_label">Earshine (Moonshine on-device)</string>
     <string name="button_listen">Listen</string>
     <string name="button_stop">Stop</string>
     <string name="status_preparing">Preparing model…</string>

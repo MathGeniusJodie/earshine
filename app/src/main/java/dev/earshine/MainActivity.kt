@@ -1,4 +1,4 @@
-package dev.moondroid
+package dev.earshine
 
 import android.Manifest
 import android.content.ComponentName

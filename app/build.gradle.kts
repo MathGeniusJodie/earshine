@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.moondroid"
+    namespace = "dev.earshine"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.moondroid"
+        applicationId = "dev.earshine"
         // The moonshine-voice AAR declares minSdk 35 and ships arm64-v8a only.
         minSdk = 35
         targetSdk = 35

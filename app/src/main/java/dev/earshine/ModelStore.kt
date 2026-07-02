@@ -1,4 +1,4 @@
-package dev.moondroid
+package dev.earshine
 
 import ai.moonshine.voice.JNI
 import android.content.Context

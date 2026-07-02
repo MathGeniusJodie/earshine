@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "moondroid"
+rootProject.name = "earshine"
 
 include(":app")

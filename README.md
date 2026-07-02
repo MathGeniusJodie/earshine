@@ -1,4 +1,4 @@
-# Moondroid
+# Earshine
 
 An on-device Android **speech-to-text provider** backed by
 [Moonshine](https://github.com/moonshine-ai/moonshine)'s int8-quantized
@@ -33,7 +33,7 @@ the device.
 
 The service measures a real-time factor (engine processing time / audio
 time) around every native inference call and ships it on result bundles as
-float extras `dev.moondroid.RTF` (EMA-smoothed) and `dev.moondroid.RTF_PEAK`
+float extras `dev.earshine.RTF` (EMA-smoothed) and `dev.earshine.RTF_PEAK`
 (session worst). 0.12 means the engine needs 12% of realtime; above 1.0 it
 can't keep up. The demo app displays this live. As a rule of thumb, if the
 smoothed value stays under ~0.3 on your device, the ~2.5×-heavier
@@ -64,7 +64,7 @@ From another app:
 ```kotlin
 val recognizer = SpeechRecognizer.createSpeechRecognizer(
     context,
-    ComponentName("dev.moondroid", "dev.moondroid.MoonshineRecognitionService"),
+    ComponentName("dev.earshine", "dev.earshine.MoonshineRecognitionService"),
 )
 recognizer.setRecognitionListener(listener)
 recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -83,13 +83,13 @@ recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply
 The bundled demo activity does exactly this against the service and also
 serves as the first-run screen that provisions the model and requests the
 microphone permission (the audio is captured in *this* app's process, so
-Moondroid itself must hold `RECORD_AUDIO`).
+Earshine itself must hold `RECORD_AUDIO`).
 
 ## Swapping models
 
 `tiny-streaming-en` is the default. For higher accuracy at ~2× the size and
 compute, `base-en` (non-streaming) or `base-streaming-en` also work:
 run `scripts/fetch-models.sh base-en` and update `Models.DEFAULT` in
-`app/src/main/java/dev/moondroid/ModelStore.kt` (name, arch constant, file
+`app/src/main/java/dev/earshine/ModelStore.kt` (name, arch constant, file
 list — see the script header). Non-English base models exist too, but the
 service currently advertises English only.

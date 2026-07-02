@@ -1,4 +1,4 @@
-package dev.moondroid
+package dev.earshine
 
 import ai.moonshine.voice.Transcriber
 import ai.moonshine.voice.TranscriptEvent
@@ -125,7 +125,7 @@ class MoonshineRecognitionService : RecognitionService() {
         private var rtfEma = 0.0
         private var rtfPeak = 0.0
 
-        val thread = Thread({ run() }, "MoondroidRecognition")
+        val thread = Thread({ run() }, "EarshineRecognition")
 
         fun requestStop() {
             stopRequested.set(true)
@@ -380,7 +380,7 @@ class MoonshineRecognitionService : RecognitionService() {
     private fun Callback.safeError(code: Int) = safe { error(code) }
 
     companion object {
-        private const val TAG = "MoondroidService"
+        private const val TAG = "EarshineService"
         private const val SAMPLE_RATE = 16_000
         private const val CHUNK_SAMPLES = 1_600 // 100 ms
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
@@ -395,8 +395,8 @@ class MoonshineRecognitionService : RecognitionService() {
          * real-time factor (processing time / audio time; 1.0 = can barely
          * keep up). Absent until the first measurement.
          */
-        const val EXTRA_RTF = "dev.moondroid.RTF"
-        const val EXTRA_RTF_PEAK = "dev.moondroid.RTF_PEAK"
+        const val EXTRA_RTF = "dev.earshine.RTF"
+        const val EXTRA_RTF_PEAK = "dev.earshine.RTF_PEAK"
         private val LANGUAGE_PREFIXES =
             Models.DEFAULT.languages.map { it.substringBefore('-') }
     }

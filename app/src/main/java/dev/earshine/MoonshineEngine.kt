@@ -1,4 +1,4 @@
-package dev.moondroid
+package dev.earshine
 
 import ai.moonshine.voice.Transcriber
 import ai.moonshine.voice.TranscriberOption
