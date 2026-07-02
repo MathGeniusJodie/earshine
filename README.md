@@ -1,4 +1,4 @@
-# Earshine
+# Earshine ✨🌙👂✨
 
 An on-device Android **speech-to-text provider** backed by
 [Moonshine](https://github.com/moonshine-ai/moonshine)'s int8-quantized
