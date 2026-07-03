@@ -52,6 +52,13 @@ class RecognizeSpeechActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        // A voice dialog pushed to the background should not keep the mic
+        // open; cancel like the platform dialog does.
+        if (!isFinishing && !isChangingConfigurations) cancelAndFinish()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         recognizer?.destroy()
         recognizer = null

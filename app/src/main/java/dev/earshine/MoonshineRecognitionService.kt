@@ -63,8 +63,10 @@ class MoonshineRecognitionService : RecognitionService() {
             return
         }
         synchronized(sessionLock) {
-            session?.cancel()
-            session = Session(recognizerIntent, callback).also { it.thread.start() }
+            val previous = session
+            previous?.cancel()
+            session = Session(recognizerIntent, callback, previous?.thread)
+                .also { it.thread.start() }
         }
     }
 
@@ -101,7 +103,11 @@ class MoonshineRecognitionService : RecognitionService() {
         }
     }
 
-    private inner class Session(intent: Intent, private val callback: Callback) {
+    private inner class Session(
+        intent: Intent,
+        private val callback: Callback,
+        private val previousThread: Thread?,
+    ) {
         private val wantPartials =
             intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         private val segmented = intent.hasExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION)
@@ -117,16 +123,14 @@ class MoonshineRecognitionService : RecognitionService() {
         private val stopRequested = AtomicBoolean(false)
         private val cancelled = AtomicBoolean(false)
 
+        // State below is confined to [thread]: the transcriber invokes its
+        // listeners synchronously from inside addAudioToStream/stopStream,
+        // so transcript events run on the same worker thread as the audio
+        // loop and no extra synchronization is needed.
         private var begun = false
         private var completedText = ""
-
-        @Volatile
         private var lineActive = false
-
-        @Volatile
         private var lastCompletedAt = 0L
-
-        @Volatile
         private var partial = ""
         private var lastRmsAt = 0L
 
@@ -152,16 +156,26 @@ class MoonshineRecognitionService : RecognitionService() {
             // cores under contention; inference runs synchronously on it.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
 
+            // If this session replaced a still-running one, wait for it to
+            // let go of the microphone first: two concurrent AudioRecords in
+            // one app can trip concurrent-capture silencing, and two
+            // inference loops would contend for the big cores.
+            try {
+                previousThread?.join(PREV_SESSION_JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+
             val transcriber: Transcriber
+            val streamHandle: Int
             try {
                 transcriber = MoonshineEngine.get(this@MoonshineRecognitionService)
+                streamHandle = transcriber.createStream()
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to load Moonshine engine", e)
+                Log.e(TAG, "Failed to prepare Moonshine engine", e)
                 callback.safeError(SpeechRecognizer.ERROR_SERVER)
                 return
             }
-
-            val streamHandle = transcriber.createStream()
             val listener = Consumer<TranscriptEvent> { event ->
                 if (!cancelled.get()) onTranscriptEvent(event, streamHandle)
             }
@@ -222,7 +236,7 @@ class MoonshineRecognitionService : RecognitionService() {
                     }
                     if (batchFill + read > batch.size) flush()
                     for (i in 0 until read) {
-                        batch[batchFill + i] = chunk[i] / 32768.0f
+                        batch[batchFill + i] = chunk[i] / PCM_16BIT_MAX
                     }
                     batchFill += read
                     maybeEmitRms(batch, batchFill - read, batchFill)
@@ -370,8 +384,8 @@ class MoonshineRecognitionService : RecognitionService() {
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                // Roomy buffer (~2 s) so a slow inference step never drops audio.
-                max(minBuffer, SAMPLE_RATE * 2 * 2),
+                // Roomy buffer so a slow inference step never drops audio.
+                max(minBuffer, AUDIO_BUFFER_SECONDS * SAMPLE_RATE * Short.SIZE_BYTES),
             )
             if (record.state == AudioRecord.STATE_INITIALIZED) {
                 record
@@ -397,8 +411,11 @@ class MoonshineRecognitionService : RecognitionService() {
 
     companion object {
         private const val TAG = "EarshineService"
-        private const val SAMPLE_RATE = 16_000
-        private const val CHUNK_SAMPLES = 1_600 // 100 ms
+        private const val SAMPLE_RATE = MoonshineEngine.SAMPLE_RATE
+        private const val CHUNK_SAMPLES = SAMPLE_RATE / 10 // 100 ms
+        private const val PCM_16BIT_MAX = 32768f
+        private const val AUDIO_BUFFER_SECONDS = 2
+        private const val PREV_SESSION_JOIN_TIMEOUT_MS = 3_000L
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
         private const val DEFAULT_END_SILENCE_MS = 1_200
         private const val RMS_INTERVAL_MS = 100L

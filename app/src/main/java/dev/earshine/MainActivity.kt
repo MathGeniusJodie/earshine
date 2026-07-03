@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.ScrollView
@@ -90,6 +91,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        // Don't keep the microphone hot while the UI is in the background;
+        // a backgrounded capture would be silenced by the system anyway.
+        if (listening) {
+            recognizer?.cancel()
+            onSessionEnded()
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
         recognizer?.destroy()
         recognizer = null
@@ -122,8 +133,14 @@ class MainActivity : AppCompatActivity() {
                     toggleButton.isEnabled = true
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "Engine warm-up failed", e)
                 postToUi {
                     statusText.text = getString(R.string.status_load_failed, e.message)
+                    // The service (re)loads the engine itself on the next
+                    // session, so leave the button usable rather than
+                    // dead-ending on a transient failure (e.g. no network
+                    // during first-run model download).
+                    toggleButton.isEnabled = true
                 }
             }
         }
@@ -220,5 +237,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private companion object {
+        const val TAG = "EarshineMain"
     }
 }

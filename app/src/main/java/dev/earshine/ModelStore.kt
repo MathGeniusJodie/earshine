@@ -58,6 +58,8 @@ object Models {
  */
 object ModelProvisioner {
     private const val TAG = "ModelProvisioner"
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 60_000
 
     fun modelDir(context: Context, spec: ModelSpec): File =
         File(context.noBackupFilesDir, "models/${spec.name}")
@@ -70,7 +72,9 @@ object ModelProvisioner {
     ): File {
         val dir = modelDir(context, spec)
         if (isProvisioned(dir, spec)) return dir
-        dir.mkdirs()
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            throw IOException("Failed to create model directory $dir")
+        }
 
         val assetDir = "models/${spec.name}"
         val bundled = context.assets.list(assetDir)?.toSet() ?: emptySet()
@@ -78,16 +82,23 @@ object ModelProvisioner {
             val dest = File(dir, file)
             if (dest.length() > 0) continue
             val tmp = File(dir, "$file.tmp")
-            if (file in bundled) {
-                onProgress("Unpacking $file…")
-                copyFromAssets(context, "$assetDir/$file", tmp)
-            } else {
-                onProgress("Downloading $file…")
-                download("${spec.baseUrl}/$file", tmp)
-            }
-            if (!tmp.renameTo(dest)) {
+            try {
+                if (file in bundled) {
+                    onProgress("Unpacking $file…")
+                    copyFromAssets(context, "$assetDir/$file", tmp)
+                } else {
+                    onProgress("Downloading $file…")
+                    download("${spec.baseUrl}/$file", tmp)
+                }
+                if (!tmp.renameTo(dest)) {
+                    throw IOException("Failed to move ${tmp.name} into place")
+                }
+            } catch (e: Exception) {
+                // Never leave a partial file behind: a stale .tmp wastes
+                // disk and a half-written file must not survive to be
+                // mistaken for a complete one.
                 tmp.delete()
-                throw IOException("Failed to move ${tmp.name} into place")
+                throw e
             }
         }
 
@@ -106,17 +117,17 @@ object ModelProvisioner {
     }
 
     @Throws(IOException::class)
-    private fun download(url: String, dest: File) {
+    private fun download(url: String, out: File) {
         val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 60_000
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IOException("GET $url returned HTTP ${connection.responseCode}")
             }
             val expected = connection.contentLengthLong
             val copied = connection.inputStream.use { input ->
-                dest.outputStream().use { output -> input.copyTo(output) }
+                out.outputStream().use { output -> input.copyTo(output) }
             }
             // A connection that closes early can end the stream without an
             // exception; if a truncated file were renamed into place it would
@@ -127,9 +138,6 @@ object ModelProvisioner {
                     "GET $url truncated: got $copied of $expected bytes"
                 )
             }
-        } catch (e: IOException) {
-            dest.delete()
-            throw e
         } finally {
             connection.disconnect()
         }

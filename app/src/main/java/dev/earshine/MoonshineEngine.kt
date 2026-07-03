@@ -14,6 +14,9 @@ import androidx.annotation.WorkerThread
  * stream from it; the model weights are shared, mmap-backed pages.
  */
 object MoonshineEngine {
+    /** Input sample rate (Hz) the Moonshine models expect. */
+    const val SAMPLE_RATE = 16_000
+
     @Volatile
     private var transcriber: Transcriber? = null
 
@@ -49,7 +52,7 @@ object MoonshineEngine {
         // mmapped weights are paged in; otherwise the first real chunk of a
         // session pays that cost (visible as a huge latency/RTF spike).
         onProgress("Warming up…")
-        loaded.transcribeWithoutStreaming(FloatArray(16_000), 16_000)
+        loaded.transcribeWithoutStreaming(FloatArray(SAMPLE_RATE), SAMPLE_RATE) // 1 s of silence
         transcriber = loaded
         return loaded
     }

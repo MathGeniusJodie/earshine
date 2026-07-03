@@ -113,7 +113,12 @@ class VoiceInputMethodService : InputMethodService() {
     }
 
     private val listener = object : RecognitionListener {
+        // Client-side SpeechRecognizer delivers callbacks through a handler,
+        // so partials/segments queued before a cancel() can still arrive
+        // after stopListening() has finished the composing text; dropping
+        // them keeps cancelled text from reappearing in the editor.
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!listening) return
             val text = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull() ?: return
@@ -121,6 +126,7 @@ class VoiceInputMethodService : InputMethodService() {
         }
 
         override fun onSegmentResults(segmentResults: Bundle) {
+            if (!listening) return
             val text = segmentResults
                 .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
