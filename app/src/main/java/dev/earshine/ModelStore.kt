@@ -114,9 +114,22 @@ object ModelProvisioner {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IOException("GET $url returned HTTP ${connection.responseCode}")
             }
-            connection.inputStream.use { input ->
+            val expected = connection.contentLengthLong
+            val copied = connection.inputStream.use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }
             }
+            // A connection that closes early can end the stream without an
+            // exception; if a truncated file were renamed into place it would
+            // pass the provisioning check forever and the model would never
+            // load. Catch that here while the file is still a .tmp.
+            if (expected >= 0 && copied != expected) {
+                throw IOException(
+                    "GET $url truncated: got $copied of $expected bytes"
+                )
+            }
+        } catch (e: IOException) {
+            dest.delete()
+            throw e
         } finally {
             connection.disconnect()
         }

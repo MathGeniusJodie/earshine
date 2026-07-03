@@ -5,7 +5,7 @@
     <string name="button_listen">Listen</string>
     <string name="button_stop">Stop</string>
     <string name="status_preparing">Preparing model…</string>
-    <string name="status_ready">Ready — on-device Moonshine tiny-streaming-en.</string>
+    <string name="status_ready">Ready — on-device Moonshine %1$s.</string>
     <string name="status_listening">Listening…</string>
     <string name="status_hearing_speech">Hearing speech…</string>
     <string name="status_finishing">Finishing…</string>

@@ -102,12 +102,17 @@ class RecognizeSpeechActivity : AppCompatActivity() {
         }
 
         override fun onError(error: Int) {
-            when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                -> setResult(RecognizerIntent.RESULT_NO_MATCH)
-                else -> setResult(RESULT_CANCELED)
-            }
+            setResult(
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    -> RecognizerIntent.RESULT_NO_MATCH
+                    SpeechRecognizer.ERROR_AUDIO -> RecognizerIntent.RESULT_AUDIO_ERROR
+                    SpeechRecognizer.ERROR_SERVER -> RecognizerIntent.RESULT_SERVER_ERROR
+                    SpeechRecognizer.ERROR_CLIENT -> RecognizerIntent.RESULT_CLIENT_ERROR
+                    else -> RESULT_CANCELED
+                }
+            )
             finish()
         }
 

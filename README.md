@@ -46,8 +46,12 @@ scripts/fetch-models.sh      # ~51 MB into app/src/main/assets (once)
 ./gradlew :app:assembleDebug   # or :app:assembleRelease (R8-minified)
 ```
 
-Release builds are debug-signed so `adb install` just works — set up a real
-signing config before distributing.
+Release builds are signed with the release keystore when the
+`EARSHINE_KEYSTORE_FILE` / `EARSHINE_KEYSTORE_PASSWORD` / `EARSHINE_KEY_ALIAS`
+/ `EARSHINE_KEY_PASSWORD` environment variables are set, and fall back to the
+debug key otherwise so a local `adb install` just works. Pushing a `v*` tag
+runs `.github/workflows/release.yml`, which builds a signed APK from repo
+secrets and attaches it to a GitHub release.
 
 Requirements: JDK 17–21 for Gradle (`export JAVA_HOME=...`), Android SDK
 (platform 35). If you skip `fetch-models.sh`, the APK still works — it
@@ -84,6 +88,17 @@ The bundled demo activity does exactly this against the service and also
 serves as the first-run screen that provisions the model and requests the
 microphone permission (the audio is captured in *this* app's process, so
 Earshine itself must hold `RECORD_AUDIO`).
+
+## Other entry points
+
+- **Voice IME** (`VoiceInputMethodService`): a voice input method that
+  keyboards with a mic key (HeliBoard, AnySoftKeyboard, …) can switch to.
+  Enable it under *Settings → System → Keyboard → On-screen keyboards*. It
+  runs a continuous segmented session, shows the in-progress line as
+  composing text, and commits each completed line.
+- **`RECOGNIZE_SPEECH` dialog** (`RecognizeSpeechActivity`): handles the
+  classic `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` startActivityForResult
+  contract, returning the transcript in `RecognizerIntent.EXTRA_RESULTS`.
 
 ## Swapping models
 

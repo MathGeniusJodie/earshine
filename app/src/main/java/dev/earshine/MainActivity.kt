@@ -8,10 +8,10 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.View
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
-import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun warmUpEngine() {
         if (MoonshineEngine.isLoaded) {
-            statusText.text = getString(R.string.status_ready)
+            statusText.text = getString(R.string.status_ready, Models.DEFAULT.name)
             toggleButton.isEnabled = true
             return
         }
@@ -114,19 +114,24 @@ class MainActivity : AppCompatActivity() {
         statusText.text = getString(R.string.status_preparing)
         thread(name = "EngineWarmup") {
             try {
-                MoonshineEngine.get(this) { step ->
-                    runOnUiThread { statusText.text = step }
+                MoonshineEngine.get(applicationContext) { step ->
+                    postToUi { statusText.text = step }
                 }
-                runOnUiThread {
-                    statusText.text = getString(R.string.status_ready)
+                postToUi {
+                    statusText.text = getString(R.string.status_ready, Models.DEFAULT.name)
                     toggleButton.isEnabled = true
                 }
             } catch (e: Exception) {
-                runOnUiThread {
+                postToUi {
                     statusText.text = getString(R.string.status_load_failed, e.message)
                 }
             }
         }
+    }
+
+    /** Runs [block] on the UI thread unless the activity is already gone. */
+    private fun postToUi(block: () -> Unit) {
+        runOnUiThread { if (!isDestroyed) block() }
     }
 
     private fun startListening() {
@@ -165,7 +170,7 @@ class MainActivity : AppCompatActivity() {
         listening = false
         partialText.text = ""
         toggleButton.text = getString(R.string.button_listen)
-        statusText.text = getString(R.string.status_ready)
+        statusText.text = getString(R.string.status_ready, Models.DEFAULT.name)
     }
 
     private val recognitionListener = object : RecognitionListener {

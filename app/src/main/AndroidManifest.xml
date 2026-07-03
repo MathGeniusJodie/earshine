@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Only used as a fallback to fetch model files when they are not bundled in assets. -->
@@ -11,6 +12,7 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Earshine">
@@ -28,7 +30,6 @@
             android:name=".RecognizeSpeechActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.Earshine.Dialog">
             <intent-filter>
                 <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
@@ -36,10 +37,15 @@
             </intent-filter>
         </activity>
 
+        <!-- RecognitionService providers are meant to be bound directly by
+             client apps via SpeechRecognizer; there is no platform bind
+             permission for them, so the service is exported unprotected like
+             every other speech provider. -->
         <service
             android:name=".MoonshineRecognitionService"
             android:exported="true"
-            android:label="@string/service_label">
+            android:label="@string/service_label"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
                 <category android:name="android.intent.category.DEFAULT" />

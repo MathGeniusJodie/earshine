@@ -55,6 +55,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // The moonshine-voice AAR ships arm64-v8a natives only; an x86_64
+        // build for ChromeOS is not possible.
+        disable += "ChromeOsAbiSupport"
+    }
 }
 
 kotlin {

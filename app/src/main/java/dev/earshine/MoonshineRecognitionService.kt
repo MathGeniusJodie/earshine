@@ -40,7 +40,12 @@ import kotlin.math.sqrt
  */
 class MoonshineRecognitionService : RecognitionService() {
 
-    @Volatile
+    // Guards all reads/writes of [session]; the field is handed off between
+    // the main thread (start/stop/cancel) and each session's worker thread
+    // (clearing itself on exit), and an unsynchronized check-then-act there
+    // could null out a freshly started session, leaving its mic unreachable
+    // by onCancel.
+    private val sessionLock = Any()
     private var session: Session? = null
 
     override fun onStartListening(recognizerIntent: Intent, callback: Callback) {
@@ -51,16 +56,20 @@ class MoonshineRecognitionService : RecognitionService() {
             return
         }
         val language = recognizerIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)
-        if (language != null && LANGUAGE_PREFIXES.none { language.startsWith(it) }) {
+        if (language != null &&
+            LANGUAGE_PREFIXES.none { language.startsWith(it, ignoreCase = true) }
+        ) {
             callback.safeError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
             return
         }
-        session?.cancel()
-        session = Session(recognizerIntent, callback).also { it.thread.start() }
+        synchronized(sessionLock) {
+            session?.cancel()
+            session = Session(recognizerIntent, callback).also { it.thread.start() }
+        }
     }
 
     override fun onStopListening(callback: Callback) {
-        session?.requestStop()
+        synchronized(sessionLock) { session?.requestStop() }
     }
 
     override fun onCancel(callback: Callback) {
@@ -86,8 +95,10 @@ class MoonshineRecognitionService : RecognitionService() {
     }
 
     private fun cancelSession() {
-        session?.cancel()
-        session = null
+        synchronized(sessionLock) {
+            session?.cancel()
+            session = null
+        }
     }
 
     private inner class Session(intent: Intent, private val callback: Callback) {
@@ -154,16 +165,17 @@ class MoonshineRecognitionService : RecognitionService() {
             val listener = Consumer<TranscriptEvent> { event ->
                 if (!cancelled.get()) onTranscriptEvent(event, streamHandle)
             }
-            // ADPF: tell the power governor this thread does periodic work
-            // with a deadline, so clocks ramp up during a session instead of
-            // reacting lazily to load.
-            val hintSession = getSystemService(PerformanceHintManager::class.java)
-                ?.createHintSession(
-                    intArrayOf(Process.myTid()),
-                    BASE_FLUSH_MS * 1_000_000L,
-                )
+            var hintSession: PerformanceHintManager.Session? = null
             var audioRecord: AudioRecord? = null
             try {
+                // ADPF: tell the power governor this thread does periodic work
+                // with a deadline, so clocks ramp up during a session instead
+                // of reacting lazily to load.
+                hintSession = getSystemService(PerformanceHintManager::class.java)
+                    ?.createHintSession(
+                        intArrayOf(Process.myTid()),
+                        BASE_FLUSH_MS * 1_000_000L,
+                    )
                 transcriber.addListener(listener)
                 transcriber.startStream(streamHandle)
 
@@ -233,7 +245,9 @@ class MoonshineRecognitionService : RecognitionService() {
                 }
 
                 audioRecord.stop()
-                flush()
+                // A cancelled session's results are never delivered, so don't
+                // burn an inference pass on its leftover audio.
+                if (!cancelled.get()) flush()
                 // Flushes buffered audio through the model; completed-line
                 // events for any trailing speech fire from inside this call.
                 transcriber.stopStream(streamHandle)
@@ -261,7 +275,9 @@ class MoonshineRecognitionService : RecognitionService() {
                 hintSession?.close()
                 transcriber.removeListener(listener)
                 transcriber.freeStream(streamHandle)
-                if (session === this) session = null
+                synchronized(sessionLock) {
+                    if (session === this) session = null
+                }
             }
         }
 
@@ -306,7 +322,7 @@ class MoonshineRecognitionService : RecognitionService() {
         private fun flushThresholdSamples(): Int {
             val ms = when {
                 rtfEma < 0.5 -> BASE_FLUSH_MS
-                rtfEma < 0.8 -> 600
+                rtfEma < 0.8 -> MID_FLUSH_MS
                 else -> MAX_FLUSH_MS
             }
             return ms * (SAMPLE_RATE / 1000)
@@ -388,6 +404,7 @@ class MoonshineRecognitionService : RecognitionService() {
         private const val RMS_INTERVAL_MS = 100L
         private const val RTF_EMA_ALPHA = 0.05
         private const val BASE_FLUSH_MS = 300
+        private const val MID_FLUSH_MS = 600
         private const val MAX_FLUSH_MS = 1_000
 
         /**

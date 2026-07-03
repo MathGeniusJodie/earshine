@@ -6,3 +6,6 @@ local.properties
 .kotlin/
 # Large model files fetched by scripts/fetch-models.sh
 app/src/main/assets/models/
+# Never commit signing keys
+*.jks
+*.keystore

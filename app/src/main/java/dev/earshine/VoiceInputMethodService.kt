@@ -1,6 +1,7 @@
 package dev.earshine
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,6 +46,10 @@ class VoiceInputMethodService : InputMethodService() {
         super.onDestroy()
     }
 
+    // Inflating with a null root is the documented pattern for IME input
+    // views: the parent doesn't exist yet and the window applies its own
+    // layout params.
+    @SuppressLint("InflateParams")
     override fun onCreateInputView(): View {
         // IME windows use the platform theme; the layout's Material3
         // attributes only resolve against our own theme.
@@ -61,7 +66,9 @@ class VoiceInputMethodService : InputMethodService() {
         statusText = view.findViewById(R.id.imeStatus)
         view.findViewById<View>(R.id.imeKeyboardButton).setOnClickListener {
             stopListening()
-            switchToPreviousInputMethod()
+            // If there is no previous IME to return to, at least get out of
+            // the way instead of leaving a dead voice bar on screen.
+            if (!switchToPreviousInputMethod()) requestHideSelf(0)
         }
         return view
     }
