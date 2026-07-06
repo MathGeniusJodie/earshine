@@ -1,43 +1,10 @@
 # Earshine ✨🌙👂✨
 
-An on-device Android **speech-to-text provider** backed by
-[Moonshine](https://github.com/moonshine-ai/moonshine)'s int8-quantized
-streaming model. It implements `android.speech.RecognitionService`, so any
+An on-device Android speech-to-text provider backed by
+[Moonshine](https://github.com/moonshine-ai/moonshine). It implements `android.speech.RecognitionService`, so any
 app can use it through the standard `SpeechRecognizer` API, and it appears in
 system voice-input pickers. All recognition happens locally; nothing leaves
 the device.
-
-## Why it's fast and light
-
-- **Engine**: the official `ai.moonshine:moonshine-voice` library — a C++
-  core over ONNX Runtime with prebuilt arm64 binaries. The inference hot path
-  is entirely compiled native code.
-- **Model**: `tiny-streaming-en` (34M params, ~51 MB on disk), Moonshine's
-  int8-quantized `.ort` export made for mobile. The streaming architecture
-  decodes incrementally with KV caches, so partial results cost milliseconds
-  instead of re-transcribing the utterance.
-- **Memory**: models are loaded with `loadFromFiles`, letting ONNX Runtime
-  **memory-map** the `.ort` flatbuffers — weights stay on disk and are paged
-  in on demand rather than sitting on the heap. The transcriber is loaded
-  once per process and shared across sessions, and per-line audio buffers are
-  not copied back over JNI (`return_audio_data=false`).
-- Moonshine takes raw 16 kHz PCM directly (no mel-spectrogram frontend to
-  compute app-side) and has built-in VAD for endpointing.
-- The recognition thread runs at urgent-audio priority and registers an ADPF
-  performance-hint session so CPU clocks ramp during recognition.
-- Partial-result cadence is adaptive: audio is decoded every 0.3 s while the
-  measured real-time factor stays low, backing off to 1 s batches under load
-  instead of falling behind.
-
-## Performance metric
-
-The service measures a real-time factor (engine processing time / audio
-time) around every native inference call and ships it on result bundles as
-float extras `dev.earshine.RTF` (EMA-smoothed) and `dev.earshine.RTF_PEAK`
-(session worst). 0.12 means the engine needs 12% of realtime; above 1.0 it
-can't keep up. The demo app displays this live. As a rule of thumb, if the
-smoothed value stays under ~0.3 on your device, the ~2.5×-heavier
-`base-streaming-en` model should still run in realtime.
 
 ## Building
 
