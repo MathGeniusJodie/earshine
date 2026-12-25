@@ -17,7 +17,7 @@ import android.speech.RecognitionSupport
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Consumer
 import kotlin.math.log10
 import kotlin.math.max
@@ -103,6 +103,15 @@ class MoonshineRecognitionService : RecognitionService() {
         }
     }
 
+    /**
+     * A session is running, has been asked to wind down gracefully (finish
+     * the current line, deliver results, then stop), or has been cancelled
+     * (drop everything, delivering nothing). Modeled as one field instead of
+     * two independent booleans so the audio loop's exit condition and the
+     * "were we cancelled" checks can never disagree.
+     */
+    private enum class SessionState { RUNNING, STOPPING, CANCELLED }
+
     private inner class Session(
         intent: Intent,
         private val callback: Callback,
@@ -120,8 +129,7 @@ class MoonshineRecognitionService : RecognitionService() {
             DEFAULT_END_SILENCE_MS,
         ).toLong()
 
-        private val stopRequested = AtomicBoolean(false)
-        private val cancelled = AtomicBoolean(false)
+        private val state = AtomicReference(SessionState.RUNNING)
 
         // State below is confined to [thread]: the transcriber invokes its
         // listeners synchronously from inside addAudioToStream/stopStream,
@@ -136,19 +144,20 @@ class MoonshineRecognitionService : RecognitionService() {
 
         // Real-time factor: engine processing time / audio time. 0.12 means
         // the engine keeps up using 12% of realtime (~8x headroom); >1 means
-        // it can't keep up. Smoothed with an EMA, plus the session peak.
-        private var rtfEma = 0.0
+        // it can't keep up. Smoothed with an EMA, plus the session peak. Null
+        // until the first batch is flushed, so "no measurement yet" isn't
+        // conflated with an (impossible) zero-cost measurement.
+        private var rtfEma: Double? = null
         private var rtfPeak = 0.0
 
         val thread = Thread({ run() }, "EarshineRecognition")
 
         fun requestStop() {
-            stopRequested.set(true)
+            state.compareAndSet(SessionState.RUNNING, SessionState.STOPPING)
         }
 
         fun cancel() {
-            cancelled.set(true)
-            stopRequested.set(true)
+            state.set(SessionState.CANCELLED)
         }
 
         private fun run() {
@@ -177,7 +186,7 @@ class MoonshineRecognitionService : RecognitionService() {
                 return
             }
             val listener = Consumer<TranscriptEvent> { event ->
-                if (!cancelled.get()) onTranscriptEvent(event, streamHandle)
+                if (state.get() != SessionState.CANCELLED) onTranscriptEvent(event, streamHandle)
             }
             var hintSession: PerformanceHintManager.Session? = null
             var audioRecord: AudioRecord? = null
@@ -221,13 +230,12 @@ class MoonshineRecognitionService : RecognitionService() {
                     hintSession?.reportActualWorkDuration(procNanos)
                     val inst =
                         (procNanos / 1e6) / (batchFill / (SAMPLE_RATE / 1000.0))
-                    rtfEma = if (rtfEma == 0.0) inst
-                    else RTF_EMA_ALPHA * inst + (1 - RTF_EMA_ALPHA) * rtfEma
+                    rtfEma = rtfEma?.let { RTF_EMA_ALPHA * inst + (1 - RTF_EMA_ALPHA) * it } ?: inst
                     if (inst > rtfPeak) rtfPeak = inst
                     batchFill = 0
                 }
 
-                while (!stopRequested.get()) {
+                while (state.get() == SessionState.RUNNING) {
                     val read = audioRecord.read(chunk, 0, chunk.size)
                     if (read <= 0) {
                         Log.w(TAG, "AudioRecord.read returned $read")
@@ -261,12 +269,12 @@ class MoonshineRecognitionService : RecognitionService() {
                 audioRecord.stop()
                 // A cancelled session's results are never delivered, so don't
                 // burn an inference pass on its leftover audio.
-                if (!cancelled.get()) flush()
+                if (state.get() != SessionState.CANCELLED) flush()
                 // Flushes buffered audio through the model; completed-line
                 // events for any trailing speech fire from inside this call.
                 transcriber.stopStream(streamHandle)
 
-                if (cancelled.get()) return
+                if (state.get() == SessionState.CANCELLED) return
                 callback.safe { endOfSpeech() }
                 if (segmented) {
                     callback.safe { endOfSegmentedSession() }
@@ -334,9 +342,10 @@ class MoonshineRecognitionService : RecognitionService() {
 
         /** Batch size backs off as measured load rises. */
         private fun flushThresholdSamples(): Int {
+            val ema = rtfEma
             val ms = when {
-                rtfEma < 0.5 -> BASE_FLUSH_MS
-                rtfEma < 0.8 -> MID_FLUSH_MS
+                ema == null || ema < 0.5 -> BASE_FLUSH_MS
+                ema < 0.8 -> MID_FLUSH_MS
                 else -> MAX_FLUSH_MS
             }
             return ms * (SAMPLE_RATE / 1000)
@@ -363,9 +372,9 @@ class MoonshineRecognitionService : RecognitionService() {
                 SpeechRecognizer.RESULTS_RECOGNITION,
                 arrayListOf(text),
             )
-            putFloatArray(SpeechRecognizer.CONFIDENCE_SCORES, floatArrayOf(1.0f))
-            if (rtfEma > 0.0) {
-                putFloat(EXTRA_RTF, rtfEma.toFloat())
+            putFloatArray(SpeechRecognizer.CONFIDENCE_SCORES, FULL_CONFIDENCE_SCORE)
+            rtfEma?.let { ema ->
+                putFloat(EXTRA_RTF, ema.toFloat())
                 putFloat(EXTRA_RTF_PEAK, rtfPeak.toFloat())
             }
         }
@@ -414,6 +423,11 @@ class MoonshineRecognitionService : RecognitionService() {
         private const val SAMPLE_RATE = MoonshineEngine.SAMPLE_RATE
         private const val CHUNK_SAMPLES = SAMPLE_RATE / 10 // 100 ms
         private const val PCM_16BIT_MAX = 32768f
+
+        // Recognition confidence is not modeled; every result reports full
+        // confidence. Hoisted so results/partials (up to a few per second)
+        // don't each allocate their own one-element array for a constant.
+        private val FULL_CONFIDENCE_SCORE = floatArrayOf(1.0f)
         private const val AUDIO_BUFFER_SECONDS = 2
         private const val PREV_SESSION_JOIN_TIMEOUT_MS = 3_000L
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
