@@ -23,15 +23,19 @@ data class ModelSpec(
 
 object Models {
     /**
-     * Int8-quantized streaming tiny model (~51 MB on disk). The streaming
+     * Int8-quantized streaming small model (~164 MB on disk). The streaming
      * arch decodes incrementally with KV caches, so live partial results are
      * cheap; the quantized .ort files are memory-mapped by OnnxRuntime, so
      * weights don't live on the heap. `decoder_kv_with_attention.ort` is
      * deliberately omitted: the core only loads it for word timestamps.
+     *
+     * The bundled `decoder_kv.ort` is a faster rewrite of the published one
+     * (see scripts/int8-decoder-head.py). The download fallback gets the
+     * original, which transcribes the same but costs more per token.
      */
-    val TINY_STREAMING_EN = ModelSpec(
-        name = "tiny-streaming-en",
-        arch = JNI.MOONSHINE_MODEL_ARCH_TINY_STREAMING,
+    val SMALL_STREAMING_EN = ModelSpec(
+        name = "small-streaming-en",
+        arch = JNI.MOONSHINE_MODEL_ARCH_SMALL_STREAMING,
         files = listOf(
             "adapter.ort",
             "cross_kv.ort",
@@ -41,11 +45,11 @@ object Models {
             "streaming_config.json",
             "tokenizer.bin",
         ),
-        baseUrl = "https://download.moonshine.ai/model/tiny-streaming-en/quantized",
+        baseUrl = "https://download.moonshine.ai/model/small-streaming-en/quantized",
         languages = listOf("en-US"),
     )
 
-    val DEFAULT = TINY_STREAMING_EN
+    val DEFAULT = SMALL_STREAMING_EN
 }
 
 /**
@@ -101,6 +105,10 @@ object ModelProvisioner {
                 throw e
             }
         }
+
+        // The app only ever loads one model, so any other is left over from a
+        // version that used a different one.
+        dir.parentFile?.listFiles()?.filter { it != dir }?.forEach { it.deleteRecursively() }
 
         Log.i(TAG, "Model ${spec.name} provisioned at $dir")
         return dir

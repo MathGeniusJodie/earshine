@@ -1,0 +1,16 @@
+Run the streaming speech models on two threads.
+
+ONNX Runtime defaults to one worker per core, which on big.LITTLE phones
+splits each operator across the slow cores too and spins while waiting for
+them. Two threads are faster and use about half the CPU time (Pixel 6a).
+
+--- a/core/moonshine-streaming-model.cpp
++++ b/core/moonshine-streaming-model.cpp
+@@ -161,6 +161,7 @@
+   ort_allocator = new MoonshineOrtAllocator(ort_memory_info);
+ 
+   LOG_ORT_ERROR(ort_api, ort_api->CreateSessionOptions(&ort_session_options));
++  LOG_ORT_ERROR(ort_api, ort_api->SetIntraOpNumThreads(ort_session_options, 2));
+   LOG_ORT_ERROR(ort_api, ort_api->SetSessionGraphOptimizationLevel(
+                              ort_session_options, ORT_ENABLE_ALL));
+ 

@@ -4,13 +4,16 @@
 # to downloading the same files from the Moonshine CDN on first launch.
 #
 # Usage: scripts/fetch-models.sh [model-name]
-#   model-name defaults to tiny-streaming-en. If you change it, also change
+#   model-name defaults to small-streaming-en. If you change it, also change
 #   Models.DEFAULT in ModelStore.kt (name, arch constant, and file list —
 #   non-streaming models use encoder_model.ort/decoder_model_merged.ort
 #   instead of the streaming file set).
+#
+# Streaming decoders are also rewritten to run faster (see int8-decoder-head.py),
+# which requires uv. The CDN fallback uses the slower original decoder.
 set -euo pipefail
 
-MODEL="${1:-tiny-streaming-en}"
+MODEL="${1:-small-streaming-en}"
 BASE_URL="https://download.moonshine.ai/model/${MODEL}/quantized"
 case "$MODEL" in
   *-streaming-*)
@@ -33,6 +36,11 @@ for f in "${FILES[@]}"; do
   fi
   echo "fetch   $f"
   curl -fL --retry 3 -o "$DEST/$f.tmp" "$BASE_URL/$f"
+  if [[ "$f" == decoder_kv.ort ]]; then
+    echo "convert $f"
+    uv run --script "$(dirname "$0")/int8-decoder-head.py" "$DEST/$f.tmp" "$DEST/$f.int8.tmp"
+    mv "$DEST/$f.int8.tmp" "$DEST/$f.tmp"
+  fi
   mv "$DEST/$f.tmp" "$DEST/$f"
 done
 

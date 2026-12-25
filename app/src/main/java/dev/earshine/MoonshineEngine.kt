@@ -43,6 +43,10 @@ object MoonshineEngine {
                 // Emit partial text every 0.3 s of new audio (default 0.5 s).
                 // Only affects update cadence/CPU, not final-line quality.
                 TranscriberOption("transcription_interval", "0.3"),
+                // On by default, and runs an extra model we never use the
+                // output of. scripts/build-moonshine.sh also leaves its
+                // weights out of the library.
+                TranscriberOption("identify_speakers", "false"),
             )
         )
         // loadFromFiles lets OnnxRuntime mmap the .ort weights instead of

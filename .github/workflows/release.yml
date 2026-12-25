@@ -20,14 +20,30 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - uses: astral-sh/setup-uv@v6
+
       - name: Cache Moonshine model
         uses: actions/cache@v4
         with:
           path: app/src/main/assets/models
-          key: moonshine-model-tiny-streaming-en
+          key: moonshine-model-${{ hashFiles('scripts/fetch-models.sh', 'scripts/int8-decoder-head.py') }}
 
       - name: Fetch Moonshine model into assets
         run: scripts/fetch-models.sh
+
+      - name: Cache native Moonshine library
+        id: moonshine-lib
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          key: moonshine-lib-${{ hashFiles('scripts/build-moonshine.sh', 'patches/**') }}
+
+      - name: Build native Moonshine library
+        if: steps.moonshine-lib.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build git-lfs
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" scripts/build-moonshine.sh
 
       - name: Decode signing keystore
         env:

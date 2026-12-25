@@ -9,7 +9,8 @@ the device.
 ## Building
 
 ```sh
-scripts/fetch-models.sh      # ~51 MB into app/src/main/assets (once)
+scripts/fetch-models.sh        # ~164 MB into app/src/main/assets (once)
+scripts/build-moonshine.sh     # faster native library into app/src/main/jniLibs (once)
 ./gradlew :app:assembleDebug   # or :app:assembleRelease (R8-minified)
 ```
 
@@ -21,9 +22,17 @@ runs `.github/workflows/release.yml`, which builds a signed APK from repo
 secrets and attaches it to a GitHub release.
 
 Requirements: JDK 17–21 for Gradle (`export JAVA_HOME=...`), Android SDK
-(platform 35). If you skip `fetch-models.sh`, the APK still works — it
-downloads the same files from `download.moonshine.ai` on first launch
-instead of unpacking them from assets.
+(platform 35). The scripts also need [uv](https://docs.astral.sh/uv/), git-lfs,
+unzip, cmake, ninja and Android NDK 28.2.13676358.
+
+Both scripts are optional, but the app is slower without them.
+`fetch-models.sh` rewrites the decoder to run its output layer in int8;
+without it, the app downloads the original files from `download.moonshine.ai`
+on first launch. `build-moonshine.sh` builds Moonshine with the changes in
+`patches/`, mainly running the model on two threads instead of one per core;
+without it, the app uses the library from the Moonshine AAR. Together they let
+the small model keep up on a Pixel 6a about as well as the tiny one does
+without them.
 
 Constraints inherited from the upstream AAR: **arm64-v8a only** and
 **minSdk 35** (Android 15). Use a physical device or an arm64 emulator image.
@@ -69,9 +78,10 @@ Earshine itself must hold `RECORD_AUDIO`).
 
 ## Swapping models
 
-`tiny-streaming-en` is the default. For higher accuracy at ~2× the size and
-compute, `base-en` (non-streaming) or `base-streaming-en` also work:
-run `scripts/fetch-models.sh base-en` and update `Models.DEFAULT` in
-`app/src/main/java/dev/earshine/ModelStore.kt` (name, arch constant, file
-list — see the script header). Non-English base models exist too, but the
-service currently advertises English only.
+`small-streaming-en` is the default. `tiny-streaming-en` is about a third of
+the size but less accurate, and `medium-streaming-en` is larger again. To
+switch, run `scripts/fetch-models.sh <name>`, delete the old model from
+`app/src/main/assets/models` so it isn't bundled too, and update
+`Models.DEFAULT` in `app/src/main/java/dev/earshine/ModelStore.kt` (name, arch
+constant, file list; see the script header). Non-English models exist too, but
+the service currently advertises English only.

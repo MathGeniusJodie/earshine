@@ -55,6 +55,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        // scripts/build-moonshine.sh puts a patched copy in src/main/jniLibs,
+        // which takes precedence over the one in the moonshine-voice AAR.
+        jniLibs.pickFirsts += "lib/arm64-v8a/libmoonshine.so"
+    }
+
     lint {
         // The moonshine-voice AAR ships arm64-v8a natives only; an x86_64
         // build for ChromeOS is not possible.

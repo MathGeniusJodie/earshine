@@ -1,0 +1,13 @@
+Stub out the speaker identification model.
+
+Upstream did not commit this generated file to the 0.0.63 tag, so the tag does
+not build without it. Earshine sets identify_speakers=false and never loads
+the model; with an empty one, enabling the option fails at load time.
+
+--- /dev/null
++++ b/core/speaker-embedding-model-data.cpp
+@@ -0,0 +1,4 @@
++#include "speaker-embedding-model-data.h"
++
++const uint8_t speaker_embedding_model_ort_bytes[1] = {0};
++const size_t speaker_embedding_model_ort_byte_count = 0;
